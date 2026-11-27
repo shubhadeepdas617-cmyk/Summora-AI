@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/brand/Logo';
+import { Footer } from '@/components/layout/Footer';
 
 export default function HomePage() {
   const scrollToFeatures = (e: React.MouseEvent) => {
@@ -345,39 +346,7 @@ export default function HomePage() {
       </section>
 
       {/* 5. FOOTER */}
-      <footer className="mt-auto border-t border-border/80 bg-card/60 backdrop-blur-md py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
-          {/* Logo & Description */}
-          <div className="flex flex-col items-center md:items-start space-y-2 text-center md:text-left">
-            <Logo href="/" size="sm" />
-            <p className="text-xs text-muted-foreground max-w-sm">
-              Your intelligent AI-powered workspace for summarizing documents and creating useful
-              knowledge in seconds.
-            </p>
-          </div>
-
-          {/* Links */}
-          <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-semibold text-muted-foreground">
-            <Link href="/" className="hover:text-foreground transition-colors">
-              Home
-            </Link>
-            <a href="#features" onClick={scrollToFeatures} className="hover:text-foreground transition-colors">
-              Features
-            </a>
-            <Link href="/dashboard" prefetch={true} className="hover:text-foreground transition-colors">
-              Dashboard
-            </Link>
-            <Link href="/dashboard/summarizer" prefetch={true} className="hover:text-foreground transition-colors">
-              AI Summarizer
-            </Link>
-          </div>
-
-          {/* Copyright */}
-          <div className="text-xs text-muted-foreground text-center md:text-right">
-            &copy; {new Date().getFullYear()} Summora AI. All rights reserved.
-          </div>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }
