@@ -10,13 +10,13 @@ import {
   FileDown,
   Clock,
   BookOpen,
-  Cpu,
-  Layers,
+  Printer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
 import { SavedSummary } from '@/types';
+import { MarkdownRenderer } from './MarkdownRenderer';
 
 interface SummaryPanelProps {
   summary: SavedSummary | null;
@@ -44,17 +44,28 @@ export function SummaryPanel({
     if (!displayContent) return;
     navigator.clipboard.writeText(displayContent);
     setCopied(true);
-    toast('Summary copied to clipboard!', 'info');
+    toast('Formatted summary copied to clipboard!', 'info');
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownloadTxt = () => {
     if (!displayContent) return;
-    const blob = new Blob([displayContent], { type: 'text/plain;charset=utf-8' });
+    // Strip markdown formatting symbols for a clean text file
+    const cleanText = displayContent
+      .replace(/^#{1,6}\s+/gm, '') // Remove heading hashes
+      .replace(/\*\*(.*?)\*\*/g, '$1') // Remove bold asterisks
+      .replace(/\*(.*?)\*/g, '$1') // Remove italic asterisks
+      .replace(/\[\s*\]/g, '•') // Replace checklist with bullet
+      .replace(/\[x\]/gi, '✓'); // Replace checked with checkmark
+
+    const title = summary?.title || 'Document Summary';
+    const blob = new Blob([`${title}\n${'='.repeat(title.length)}\n\n${cleanText}`], {
+      type: 'text/plain;charset=utf-8',
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `summora-summary-${Date.now()}.txt`;
+    link.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-summary.txt`;
     link.click();
     URL.revokeObjectURL(url);
     toast('Downloaded as plain text file (.txt)', 'success');
@@ -69,10 +80,15 @@ export function SummaryPanel({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `summora-summary-${Date.now()}.md`;
+    link.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-summary.md`;
     link.click();
     URL.revokeObjectURL(url);
-    toast('Downloaded as Markdown file (.md)', 'success');
+    toast('Downloaded as Markdown document (.md)', 'success');
+  };
+
+  const handlePrint = () => {
+    if (!displayContent) return;
+    window.print();
   };
 
   // 1. Loading Skeleton
@@ -123,20 +139,19 @@ export function SummaryPanel({
       ? Math.max(0, Math.round(((inputWords - wordCount) / inputWords) * 100))
       : null;
 
+  const displayType = summary?.summaryType
+    ? summary.summaryType.replace(/_/g, ' ')
+    : 'Summary';
+
   return (
-    <div className="rounded-3xl border border-border/80 bg-card shadow-sm overflow-hidden flex flex-col min-h-[520px]">
+    <div className="rounded-3xl border border-border/80 bg-card shadow-sm overflow-hidden flex flex-col min-h-[520px] transition-all">
       {/* Header bar */}
       <div className="p-5 border-b border-border/80 bg-card/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center space-x-2">
-            <Badge variant="indigo" className="text-[10px] font-bold uppercase tracking-wider">
-              {summary?.summaryType || 'Detailed'}
+            <Badge variant="indigo" className="text-[10px] font-bold uppercase tracking-wider capitalize">
+              {displayType}
             </Badge>
-            {summary?.model && (
-              <span className="text-[10px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-950/70 px-2 py-0.5 rounded-md">
-                {summary.model.replace('-versatile', '')}
-              </span>
-            )}
             {isStreaming && (
               <span className="inline-flex items-center space-x-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -144,7 +159,7 @@ export function SummaryPanel({
               </span>
             )}
           </div>
-          <h2 className="text-base font-bold text-foreground truncate">
+          <h2 className="text-base sm:text-lg font-bold text-foreground truncate">
             {summary?.title || (isStreaming ? 'Streaming AI Synthesis...' : 'Generated Summary')}
           </h2>
         </div>
@@ -157,6 +172,7 @@ export function SummaryPanel({
             onClick={handleCopy}
             disabled={!displayContent}
             className="h-8 space-x-1.5 text-xs font-semibold"
+            title="Copy to clipboard"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -168,7 +184,7 @@ export function SummaryPanel({
             onClick={handleDownloadTxt}
             disabled={!displayContent || isStreaming}
             className="h-8 space-x-1.5 text-xs font-semibold"
-            title="Download TXT"
+            title="Download clean plain text"
           >
             <Download className="h-3.5 w-3.5" />
             <span>.TXT</span>
@@ -180,10 +196,22 @@ export function SummaryPanel({
             onClick={handleDownloadMd}
             disabled={!displayContent || isStreaming}
             className="h-8 space-x-1.5 text-xs font-semibold"
-            title="Download Markdown"
+            title="Download Markdown file"
           >
             <FileDown className="h-3.5 w-3.5" />
             <span>.MD</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handlePrint}
+            disabled={!displayContent || isStreaming}
+            className="h-8 space-x-1.5 text-xs font-semibold hidden md:inline-flex"
+            title="Print or Save as PDF"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>Print</span>
           </Button>
 
           <Button
@@ -221,12 +249,9 @@ export function SummaryPanel({
         )}
       </div>
 
-      {/* Output Content */}
-      <div className="p-6 overflow-y-auto max-h-[620px] text-sm leading-relaxed text-foreground select-text whitespace-pre-wrap font-sans">
-        {displayContent}
-        {isStreaming && (
-          <span className="inline-block w-2 h-4 bg-purple-600 dark:bg-purple-400 ml-1 animate-pulse align-middle" />
-        )}
+      {/* Output Content: Rich Markdown Document Reader */}
+      <div className="p-6 md:p-8 overflow-y-auto max-h-[660px]">
+        <MarkdownRenderer content={displayContent} isStreaming={isStreaming} />
       </div>
     </div>
   );
