@@ -105,8 +105,25 @@ export default function SummarizerPage() {
       }
 
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Summarization failed');
+        // Safely parse error response which might not be JSON
+        const contentType = res.headers.get('content-type') || '';
+        let errorMsg = 'Summarization failed';
+        if (contentType.includes('application/json')) {
+          try {
+            const err = await res.json();
+            errorMsg = err.error || err.message || errorMsg;
+          } catch {
+            // ignore JSON parse error
+          }
+        } else {
+          try {
+            const txt = await res.text();
+            errorMsg = txt;
+          } catch {
+            // ignore text read error
+          }
+        }
+        throw new Error(errorMsg);
       }
       if (!res.body) throw new Error('ReadableStream not supported');
 
