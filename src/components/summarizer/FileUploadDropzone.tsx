@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { UploadCloud, FileText, X, AlertCircle } from 'lucide-react';
+import { FileText, UploadCloud, AlertCircle, X } from 'lucide-react';
+import { extractText } from '@/lib/extractor';
 
 interface FileUploadDropzoneProps {
   file: File | null;
@@ -10,13 +11,8 @@ interface FileUploadDropzoneProps {
 }
 
 const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt'];
-const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15MB
 
-export function FileUploadDropzone({
-  file,
-  onFileSelect,
-  disabled = false,
-}: FileUploadDropzoneProps) {
+export function FileUploadDropzone({ file, onFileSelect, disabled = false }: FileUploadDropzoneProps) {
   const [isDragging, setIsDragging] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -26,48 +22,48 @@ export function FileUploadDropzone({
     e.stopPropagation();
     if (!disabled) setIsDragging(true);
   };
-
   const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
   };
 
-  const validateAndSet = (selected: File) => {
+  const validateAndSet = async (selected: File) => {
     setError(null);
     const ext = '.' + selected.name.split('.').pop()?.toLowerCase();
     if (!ALLOWED_EXTENSIONS.includes(ext)) {
       setError(`Unsupported file type (${ext}). Please upload PDF, DOCX, or TXT.`);
       return;
     }
-    if (selected.size > MAX_FILE_SIZE) {
-      setError('File size exceeds the 15MB maximum limit.');
-      return;
+    try {
+      // Verify we can extract text; result not needed here
+      await extractText(selected);
+      onFileSelect(selected);
+    } catch (e: any) {
+      setError(`Failed to extract text: ${e.message}`);
     }
-    onFileSelect(selected);
   };
 
-  const handleDrop = (e: React.DragEvent) => {
+  const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
     if (disabled) return;
-
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      validateAndSet(e.dataTransfer.files[0]);
+      await validateAndSet(e.dataTransfer.files[0]);
     }
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      validateAndSet(e.target.files[0]);
+      await validateAndSet(e.target.files[0]);
     }
   };
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 B';
     const k = 1024;
-    const sizes = ['B', 'KB', 'MB'];
+    const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   };
@@ -84,7 +80,6 @@ export function FileUploadDropzone({
             <p className="text-[11px] text-muted-foreground">{formatFileSize(file.size)}</p>
           </div>
         </div>
-
         <button
           type="button"
           disabled={disabled}
@@ -117,27 +112,23 @@ export function FileUploadDropzone({
         <input
           ref={inputRef}
           type="file"
-          accept=".pdf,.docx,.txt"
+          accept={ALLOWED_EXTENSIONS.join(',')}
           onChange={handleInputChange}
           disabled={disabled}
           className="hidden"
         />
-
         <div className="flex flex-col items-center justify-center space-y-2">
           <div className="h-11 w-11 rounded-2xl bg-purple-100 dark:bg-purple-950/60 flex items-center justify-center text-purple-600 dark:text-purple-400 shadow-xs">
             <UploadCloud className="h-5 w-5" />
           </div>
           <div>
             <p className="text-xs font-semibold text-foreground">
-              <span className="text-purple-600 dark:text-purple-400 underline font-bold">Click to browse</span> or drag & drop document
+              <span className="text-purple-600 dark:text-purple-400 underline font-bold">Click to browse</span> or drag &amp; drop document
             </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
-              Supports text-based PDF, DOCX, or TXT (up to 15MB)
-            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Supports text-based PDF, DOCX, or TXT (no size limit)</p>
           </div>
         </div>
       </div>
-
       {error && (
         <div className="flex items-center space-x-1.5 text-xs text-red-600 dark:text-red-400 px-1">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />

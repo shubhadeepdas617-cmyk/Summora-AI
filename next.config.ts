@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  devIndicators: false,
+  devIndicators: { buildActivity: false },
   experimental: {
     serverActions: {
       bodySizeLimit: '10mb'

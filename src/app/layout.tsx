@@ -1,15 +1,10 @@
-import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
-import 'katex/dist/katex.min.css';
 import './globals.css';
+import type { Metadata } from 'next';
+// Font import removed; using default system fonts
+const inter = { variable: '' };
+
 import { Providers } from '@/components/providers';
 import { Navbar } from '@/components/layout/Navbar';
-
-const inter = Inter({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-inter',
-});
 
 export const metadata: Metadata = {
   title: 'Summora AI – Turn Documents Into Knowledge',
