@@ -10,8 +10,9 @@ import { SummaryOptions } from '@/components/summarizer/SummaryOptions';
 import { SummaryPanel } from '@/components/summarizer/SummaryPanel';
 import { FileUploadDropzone } from '@/components/summarizer/FileUploadDropzone';
 import { useToast } from '@/components/ui/toast';
-import { SummaryConfig, SavedSummary } from '@/types';
+import { extractText } from '@/lib/extractor';
 import { DEFAULT_MODEL } from '@/config/models';
+import { SummaryConfig, SavedSummary } from '@/types';
 import { getRecentSummaries, saveSummary, deleteSummary } from '@/lib/storage';
 
 export default function SummarizerPage() {
@@ -82,13 +83,21 @@ export default function SummarizerPage() {
     try {
       let res: Response;
       if (inputMode === 'file' && selectedFile) {
-        const form = new FormData();
-        form.append('file', selectedFile);
-        form.append('type', config.type);
-        form.append('length', config.length);
-        form.append('language', config.language);
-        form.append('model', config.model);
-        res = await fetch('/api/summarize', { method: 'POST', body: form });
+          setStage('Extracting document text');
+          const extractedText = await extractText(selectedFile);
+          const body = {
+            text: extractedText,
+            type: config.type,
+            length: config.length,
+            language: config.language,
+            model: config.model,
+            fileName: selectedFile.name,
+          };
+          res = await fetch('/api/summarize', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
       } else {
         setStage('Extracting document text');
         res = await fetch('/api/summarize', {

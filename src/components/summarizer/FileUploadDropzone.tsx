@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { FileText, UploadCloud, AlertCircle, X } from 'lucide-react';
 import { extractText } from '@/lib/extractor';
+import { MAX_FILE_SIZE } from '@/lib/validation';
 
 interface FileUploadDropzoneProps {
   file: File | null;
@@ -125,7 +126,7 @@ export function FileUploadDropzone({ file, onFileSelect, disabled = false }: Fil
             <p className="text-xs font-semibold text-foreground">
               <span className="text-purple-600 dark:text-purple-400 underline font-bold">Click to browse</span> or drag &amp; drop document
             </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Supports text-based PDF, DOCX, or TXT (no size limit)</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Supports text-based PDF, DOCX, or TXT (max 50 MB)</p>
           </div>
         </div>
       </div>

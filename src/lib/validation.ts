@@ -2,7 +2,7 @@
  * Validation utilities for Summora AI
  */
 
-const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15MB
+export const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 const ALLOWED_MIME_TYPES = [
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -17,7 +17,7 @@ export function validateFileUpload(file: { name: string; size: number; type: str
   }
 
   if (file.size > MAX_FILE_SIZE) {
-    return { valid: false, error: 'File size exceeds maximum limit of 15MB' };
+    return { valid: false, error: 'File size exceeds maximum limit of 50MB' };
   }
 
   const extension = '.' + file.name.split('.').pop()?.toLowerCase();
