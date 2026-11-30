@@ -18,7 +18,7 @@ import { getRecentSummaries, saveSummary, deleteSummary } from '@/lib/storage';
 export default function SummarizerPage() {
   const { toast } = useToast();
   const searchParams = useSearchParams();
-  const summaryIdParam = searchParams.get('id');
+  const summaryIdParam = searchParams?.get('id');
 
   const [inputMode, setInputMode] = React.useState<'paste' | 'file'>('paste');
   const [pastedText, setPastedText] = React.useState('');
@@ -33,9 +33,10 @@ export default function SummarizerPage() {
 
   const [currentSummary, setCurrentSummary] = React.useState<SavedSummary | null>(null);
   const [recentSummaries, setRecentSummaries] = React.useState<SavedSummary[]>([]);
+  const [generationMetrics, setGenerationMetrics] = React.useState<{model:string; elapsed?:number; firstToken?:number; totalWords?:number}>({model: DEFAULT_MODEL});
   const [streamingContent, setStreamingContent] = React.useState('');
-  const [isStreaming, setIsStreaming] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
+  const [isStreaming, setIsStreaming] = React.useState(false);
   const [stage, setStage] = React.useState<string | undefined>(undefined);
   const [errorMsg, setErrorMsg] = React.useState<string | undefined>(undefined);
 

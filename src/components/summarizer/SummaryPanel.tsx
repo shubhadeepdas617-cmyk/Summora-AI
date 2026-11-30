@@ -1,11 +1,41 @@
 import * as React from 'react';
 
-import { AlertTriangle, Copy, Check, Download, RefreshCw, Sparkles, FileDown, Clock, BookOpen, Printer, Loader2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Copy,
+  Check,
+  Download,
+  RefreshCw,
+  Sparkles,
+  FileDown,
+  Clock,
+  BookOpen,
+  Printer,
+  Loader2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
 import { SavedSummary } from '@/types';
 import { MarkdownRenderer } from './MarkdownRenderer';
+
+// Export libraries for PDF and DOCX generation
+import { jsPDF } from 'jspdf';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
+import {
+  Document,
+  Packer,
+  Paragraph,
+  HeadingLevel,
+  TextRun,
+  AlignmentType,
+  Table,
+  TableRow,
+  TableCell,
+  WidthType,
+} from 'docx';
+import { saveAs } from 'file-saver';
 
 interface SummaryPanelProps {
   summary: SavedSummary | null;
@@ -35,7 +65,9 @@ export function SummaryPanel({
   const displayContent = isStreaming ? streamingContent : summary?.content || '';
   const wordCount = displayContent.split(/\s+/).filter(Boolean).length;
   const readingTime = Math.max(1, Math.ceil(wordCount / 200));
+  const displayType = summary?.summaryType ? summary.summaryType.replace(/_/g, ' ') : 'Summary';
 
+  // ----- Action Handlers -----
   const handleCopy = () => {
     if (!displayContent) return;
     navigator.clipboard.writeText(displayContent);
@@ -53,7 +85,9 @@ export function SummaryPanel({
       .replace(/\[\s*\]/g, '•')
       .replace(/\[x\]/gi, '✓');
     const title = summary?.title || 'Document Summary';
-    const blob = new Blob([`${title}\n${'='.repeat(title.length)}\n\n${cleanText}`], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([`${title}\n${'='.repeat(title.length)}\n\n${cleanText}`], {
+      type: 'text/plain;charset=utf-8',
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -66,7 +100,9 @@ export function SummaryPanel({
   const handleDownloadMd = () => {
     if (!displayContent) return;
     const title = summary?.title || 'Document Summary';
-    const blob = new Blob([`# ${title}\n\n${displayContent}`], { type: 'text/markdown;charset=utf-8' });
+    const blob = new Blob([`# ${title}\n\n${displayContent}`], {
+      type: 'text/markdown;charset=utf-8',
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -81,7 +117,248 @@ export function SummaryPanel({
     window.print();
   };
 
-  // Loading / error skeleton
+  // New helper to convert markdown to structured HTML with CSS for PDF
+  /**
+   * Convert markdown into an HTML string that contains inline CSS
+   * for proper styling when rendered by jsPDF. The CSS defines fonts,
+   * heading sizes, table borders, list spacing and ensures arrows
+   * and other Unicode symbols render correctly.
+   */
+  // Convert markdown to HTML for export (used by PDF and DOCX)
+  // Returns raw HTML (no outer <html> wrapper) suitable for jsPDF.html()
+  const pdfExportStyles = `<style>
+  body, div, p, span, li, td, th, strong, b, h1, h2, h3, h4, h5, h6 { color: #222222 !important; }
+  a { color: #1e40af !important; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #CCCCCC; padding: 4px; }
+  code { background: #f5f5f5; color: #222222; padding: 2px 4px; border-radius: 3px; }
+  pre { background: #f5f5f5; color: #222222; padding: 8px; border-radius: 4px; overflow-x: auto; }
+  /* Layout improvements */
+  body { margin: 0; padding: 20mm 15mm; font-family: Helvetica, Arial, sans-serif; line-height: 1.5; }
+  h1, h2, h3 { break-after: avoid; page-break-after: avoid; margin-top: 12pt; margin-bottom: 6pt; }
+  p, li { orphans: 3; widows: 3; margin-bottom: 6pt; }
+  table, tr { break-inside: avoid; page-break-inside: avoid; }
+  td, th { word-break: break-word; overflow-wrap: break-word; }
+  * { box-sizing: border-box; }
+</style>`;
+
+  const markdownToStyledHtml = async (md: string): Promise<string> => {
+    // Clean up common formatting artifacts before markdown conversion
+    // Remove stray square brackets around bold markers and generic placeholders
+    let cleaned = md.replace(/\[(\*\*?[^\]]+\*\*?)\]/g, '$1');
+    // Insert space between lowercase and uppercase letters (e.g., "Techniquesfor" → "Techniques for")
+    cleaned = cleaned.replace(/([a-z])([A-Z])/g, '$1 $2');
+    // Ensure a space after punctuation when missing due to line joins
+    cleaned = cleaned.replace(/([.,;!?:])([^\s])/g, '$1 $2');
+    // Collapse multiple line breaks into a single one
+    cleaned = cleaned.replace(/\n{2,}/g, '\n');
+    // Strip LaTeX delimiters – we keep the raw text (no $ symbols) to avoid corrupted symbols in the exported document.
+    const stripMath = (text: string) =>
+      text.replace(/\$\$(.*?)\$\$/gs, '$1').replace(/\$(.*?)\$/gs, '$1');
+    const safeMd = stripMath(cleaned);
+    const rawHtml = await marked(safeMd);
+    // Wrap the generated HTML with explicit PDF export styles to ensure readable dark text on white background
+    return `${pdfExportStyles}<div style="color:#222222; background:#ffffff;">${rawHtml}</div>`;
+  };
+
+  /** Render the styled HTML into a jsPDF document, then add the common header/footer. */
+
+  const renderPdfFromHtml = async (doc: any, html: string) => {
+    return new Promise<void>((resolve, reject) => {
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const margin = 15;
+      const contentWidth = pageWidth - margin * 2;
+
+      doc.html(html, {
+        width: contentWidth,
+        windowWidth: 794,
+        autoPaging: 'text',
+        margin: [35, margin, 25, margin],
+
+        html2canvas: {
+          scale: 1,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+        },
+
+        callback: () => resolve(),
+      });
+    });
+  };
+
+  /** Convert HTML DOM to docx elements, handling headings, paragraphs, lists, and tables. */
+  const htmlToDocxElements = (html: string): Paragraph[] => {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const elements: Paragraph[] = [];
+
+    // Helper to push a paragraph with optional heading level
+    const pushParagraph = (children: ChildNode[], heading?: any) => {
+      const runs: TextRun[] = [];
+      const processNode = (node: ChildNode) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const txt = (node as Text).nodeValue || '';
+          if (txt) runs.push(new TextRun({ text: txt }));
+        } else if (node.nodeType === Node.ELEMENT_NODE) {
+          const el = node as HTMLElement;
+          const tag = el.tagName.toUpperCase();
+          if (tag === 'STRONG' || tag === 'B') {
+            runs.push(new TextRun({ text: el.textContent ?? '', bold: true }));
+          } else if (tag === 'EM' || tag === 'I') {
+            runs.push(new TextRun({ text: el.textContent ?? '', italics: true }));
+          } else {
+            // Recurse for other element types (e.g., spans)
+            el.childNodes.forEach(processNode);
+          }
+        }
+      };
+      children.forEach(processNode);
+      elements.push(new Paragraph({ children: runs, heading }));
+    };
+
+    const walkNode = (node: ChildNode) => {
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const el = node as HTMLElement;
+      switch (el.tagName) {
+        case 'H1':
+          pushParagraph([el], HeadingLevel.TITLE);
+          break;
+        case 'H2':
+          pushParagraph([el], HeadingLevel.HEADING_1);
+          break;
+        case 'H3':
+          pushParagraph([el], HeadingLevel.HEADING_2);
+          break;
+        case 'P':
+          pushParagraph(Array.from(el.childNodes), undefined);
+          break;
+        case 'UL':
+          el.querySelectorAll('li').forEach((li) => {
+            pushParagraph([li], undefined);
+          });
+          break;
+        case 'OL':
+          let idx = 1;
+          el.querySelectorAll('li').forEach((li) => {
+            const prefix = `${idx++}. `;
+            const runs: TextRun[] = [new TextRun({ text: prefix })];
+            const processLi = (node: ChildNode) => {
+              if (node.nodeType === Node.TEXT_NODE) {
+                runs.push(new TextRun({ text: (node as Text).nodeValue || '' }));
+              } else if (node.nodeType === Node.ELEMENT_NODE) {
+                const e = node as HTMLElement;
+                if (e.tagName === 'STRONG' || e.tagName === 'B') {
+                  runs.push(new TextRun({ text: e.textContent ?? '', bold: true }));
+                } else if (e.tagName === 'EM' || e.tagName === 'I') {
+                  runs.push(new TextRun({ text: e.textContent ?? '', italics: true }));
+                } else {
+                  e.childNodes.forEach(processLi);
+                }
+              }
+            };
+            li.childNodes.forEach(processLi);
+            elements.push(new Paragraph({ children: runs }));
+          });
+          break;
+        case 'TABLE':
+          const rows: string[][] = [];
+          const tableRows = el.querySelectorAll('tr');
+          tableRows.forEach((tr) => {
+            const cells: string[] = [];
+            tr.querySelectorAll('th, td').forEach((cell) => {
+              cells.push(cell.textContent?.trim() ?? '');
+            });
+            rows.push(cells);
+          });
+          const table = new Table({
+            rows: rows.map((cells, i) =>
+              new TableRow({
+                children: cells.map((c) =>
+                  new TableCell({
+                    children: [new Paragraph(c)],
+                    shading: i === 0 ? { fill: 'E0E0E0' } : undefined,
+                  })
+                ),
+              })
+            ),
+            width: { size: 100, type: WidthType.PERCENTAGE },
+          });
+          // @ts-ignore – docx.Document accepts tables via 'children' array.
+          (elements as any).push(table);
+          break;
+        default:
+          el.childNodes.forEach(walkNode);
+          break;
+      }
+    };
+
+    doc.body.childNodes.forEach(walkNode);
+    return elements;
+  };
+
+  /** Updated PDF download handler using the new helpers */
+  const handleDownloadPdf = async () => {
+    if (!displayContent) return;
+    const html = await markdownToStyledHtml(displayContent);
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    // Cover page – title, summary type, and date
+    doc.setFontSize(24);
+    doc.setFont('helvetica', 'bold');
+    const titleText = summary?.title || 'Document Summary';
+    doc.text(titleText, 40, 80);
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'normal');
+    const metaYStart = 110;
+    const summaryType = summary?.summaryType ? summary.summaryType.replace(/_/g, ' ') : 'Summary';
+    doc.text(`Summary type: ${summaryType}`, 40, metaYStart);
+    doc.text(`Generated on ${new Date().toLocaleDateString()}`, 40, metaYStart + 20);
+    // Add header/footer for later pages
+    addPdfHeaderFooter(doc, 1);
+    // Render the rest of the content starting a new page
+    doc.addPage();
+    await renderPdfFromHtml(doc, html);
+    // After rendering, ensure headers/footers on all pages
+    const total = doc.getNumberOfPages();
+    for (let i = 1; i <= total; i++) {
+      doc.setPage(i);
+      addPdfHeaderFooter(doc, i);
+    }
+    const fileName = `${(summary?.title || 'summary')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')}-summary.pdf`;
+    doc.save(fileName);
+    toast('PDF downloaded', 'success');
+  };
+
+  /** Updated DOCX download handler using the new HTML‑to‑docx conversion */
+  const handleDownloadDocx = async () => {
+    if (!displayContent) return;
+    const html = await markdownToStyledHtml(displayContent);
+    const elements = htmlToDocxElements(html);
+    const doc = new Document({ sections: [{ children: elements }] });
+    const blob = await Packer.toBlob(doc);
+    const fileName = `${(summary?.title || 'summary')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')}-summary.docx`;
+    saveAs(blob, fileName);
+    toast('Word document downloaded', 'success');
+  };
+
+  // ----- original helper functions kept below -----
+  const addPdfHeaderFooter = (doc: any, pageNumber: number) => {
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 40;
+    // Header with branding
+    doc.setFontSize(9);
+    doc.setTextColor('#555555');
+    doc.text('Summora AI', pageWidth / 2, margin / 2, { align: 'center' });
+    // Footer with page number
+    doc.text(`Page ${pageNumber}`, pageWidth - margin, doc.internal.pageSize.getHeight() - margin / 2, {
+      align: 'right',
+    });
+  };
+
+  // ----- Loading / Error UI -----
   if (loading) {
     if (error) {
       return (
@@ -139,19 +416,21 @@ export function SummaryPanel({
           <div className="mt-2 w-full h-2 bg-muted rounded-full overflow-hidden">
             <div
               className={`h-full bg-purple-600 transition-all duration-500 ${stage && stage !== 'Summary completed' ? 'animate-pulse' : ''}`}
-              style={{ width: (() => {
-                switch (stage) {
-                  case 'Extracting document text':
-                    return '33%';
-                  case 'Generating AI summary':
-                    return '66%';
-                  case 'Summary completed':
-                    return '100%';
-                  default:
-                    return '0%';
-                }
-              })() }}
-            />
+              style={{
+                width: (() => {
+                  switch (stage) {
+                    case 'Extracting document text':
+                      return '33%';
+                    case 'Generating AI summary':
+                      return '66%';
+                    case 'Summary completed':
+                      return '100%';
+                    default:
+                      return '0%';
+                  }
+                })(),
+              }}
+            ></div>
           </div>
           <p className="text-xs text-muted-foreground mt-2">
             The summarization process may take a few seconds depending on document size.
@@ -161,7 +440,7 @@ export function SummaryPanel({
     );
   }
 
-  // Empty state
+  // ----- Empty State -----
   if (!summary && !isStreaming && !displayContent) {
     return (
       <div className="rounded-3xl border border-dashed border-border bg-card/40 p-8 flex flex-col items-center justify-center min-h-[520px] text-center space-y-4">
@@ -178,9 +457,13 @@ export function SummaryPanel({
     );
   }
 
-  const inputWords = summary?.inputWordCount || 0;
-  const reductionPercent = inputWords > 0 && wordCount > 0 ? Math.max(0, Math.round(((inputWords - wordCount) / inputWords) * 100)) : null;
-  const displayType = summary?.summaryType ? summary.summaryType.replace(/_/g, ' ') : 'Summary';
+  // ----- Main UI -----
+  const reductionPercent = summary?.inputWordCount
+    ? Math.max(
+      0,
+      Math.round(((summary.inputWordCount - wordCount) / summary.inputWordCount) * 100)
+    )
+    : null;
 
   return (
     <div className="rounded-3xl border border-border/80 bg-card shadow-sm overflow-hidden flex flex-col min-h-[520px] transition-all">
@@ -204,23 +487,80 @@ export function SummaryPanel({
         </div>
         {/* Action Controls */}
         <div className="flex items-center space-x-1.5 flex-wrap shrink-0">
-          <Button variant="outline" size="sm" onClick={handleCopy} disabled={!displayContent} className="h-8 space-x-1.5 text-xs font-semibold" title="Copy to clipboard">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCopy}
+            disabled={!displayContent}
+            className="h-8 space-x-1.5 text-xs font-semibold"
+            title="Copy to clipboard"
+          >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </Button>
-          <Button variant="outline" size="sm" onClick={handleDownloadTxt} disabled={!displayContent || isStreaming} className="h-8 space-x-1.5 text-xs font-semibold" title="Download clean plain text">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadTxt}
+            disabled={!displayContent || isStreaming}
+            className="h-8 space-x-1.5 text-xs font-semibold"
+            title="Download clean plain text"
+          >
             <Download className="h-3.5 w-3.5" />
             <span>.TXT</span>
           </Button>
-          <Button variant="outline" size="sm" onClick={handleDownloadMd} disabled={!displayContent || isStreaming} className="h-8 space-x-1.5 text-xs font-semibold" title="Download Markdown file">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadMd}
+            disabled={!displayContent || isStreaming}
+            className="h-8 space-x-1.5 text-xs font-semibold"
+            title="Download Markdown file"
+          >
             <FileDown className="h-3.5 w-3.5" />
             <span>.MD</span>
           </Button>
-          <Button variant="outline" size="sm" onClick={handlePrint} disabled={!displayContent || isStreaming} className="h-8 space-x-1.5 text-xs font-semibold hidden md:inline-flex" title="Print or Save as PDF">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadPdf}
+            disabled={!displayContent || isStreaming}
+            className="h-8 space-x-1.5 text-xs font-semibold"
+            title="Download PDF"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>.PDF</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadDocx}
+            disabled={!displayContent || isStreaming}
+            className="h-8 space-x-1.5 text-xs font-semibold"
+            title="Download Word Document"
+          >
+            <FileDown className="h-3.5 w-3.5" />
+            <span>.DOCX</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handlePrint}
+            disabled={!displayContent || isStreaming}
+            className="h-8 space-x-1.5 text-xs font-semibold hidden md:inline-flex"
+            title="Print or Save as PDF"
+          >
             <Printer className="h-3.5 w-3.5" />
             <span>Print</span>
           </Button>
-          <Button variant="ghost" size="sm" onClick={onRegenerate} disabled={loading || isStreaming} className="h-8 px-2 text-xs" title="Regenerate summary">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onRegenerate}
+            disabled={loading || isStreaming}
+            className="h-8 px-2 text-xs"
+            title="Regenerate summary"
+          >
             <RefreshCw className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -230,7 +570,9 @@ export function SummaryPanel({
         <div className="flex items-center space-x-4">
           <div className="flex items-center space-x-1.5">
             <BookOpen className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />
-            <span><strong className="text-foreground">{wordCount.toLocaleString()}</strong> words</span>
+            <span>
+              <strong className="text-foreground">{wordCount.toLocaleString()}</strong> words
+            </span>
           </div>
           <div className="flex items-center space-x-1.5">
             <Clock className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />

@@ -36,11 +36,12 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/types/**/*.ts",
+    ".next_build/types/**/*.ts",
     "C:\\Users\\Shubhadeep\\OneDrive\\Desktop\\.next_build/types/**/*.ts",
     "C:\\Users\\Shubhadeep\\OneDrive\\Desktop\\.next_build/types/**/*.ts",
     "next-env.d.ts",
     "next-env.d.ts",
-    ".next_build/types/**/*.ts"
+    "build/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

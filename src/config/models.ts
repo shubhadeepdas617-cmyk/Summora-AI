@@ -6,39 +6,39 @@ export interface GroqModelConfig {
   speed: string;
 }
 
+// Active model definitions – three supported models
 export const GROQ_MODELS: Record<string, GroqModelConfig> = {
+  'openai/gpt-oss-20b': {
+    id: 'openai/gpt-oss-20b',
+    name: '20B Fast',
+    description: 'Fast, high‑throughput summarization',
+    badge: 'Fast',
+    speed: '~800 tokens/sec',
+  },
+  'qwen/qwen3.8-27b': {
+    id: 'qwen/qwen3.8-27b',
+    name: '27B Balanced',
+    description: 'Balanced speed & intelligence',
+    badge: 'Balanced',
+    speed: '~500 tokens/sec',
+  },
   'openai/gpt-oss-120b': {
     id: 'openai/gpt-oss-120b',
-    name: '120B High-Intelligence',
+    name: '120B High‑Intelligence',
     description: 'High intelligence & deep comprehension',
     badge: 'Default',
     speed: '~250 tokens/sec',
   },
-  'openai/gpt-oss-20b': {
-    id: 'openai/gpt-oss-20b',
-    name: '20B Balanced',
-    description: 'Fast & balanced reasoning',
-    badge: 'Balanced',
-    speed: '~500 tokens/sec',
-  },
-  'llama-3.1-8b-instant': {
-    id: 'llama-3.1-8b-instant',
-    name: '8B Ultra-Fast',
-    description: 'Ultra-fast lightweight summarization',
-    badge: 'Fast',
-    speed: '~800 tokens/sec',
-  },
 };
 
-export const DEFAULT_MODEL = 'openai/gpt-oss-120b';
+export const DEFAULT_MODEL = 'openai/gpt-oss-20b'; // Fast model as default
 export const AVAILABLE_MODELS = Object.values(GROQ_MODELS);
 
 /**
  * Resolves the model to use:
  * 1. If requested model is valid in GROQ_MODELS, uses it.
- * 2. If requested model is deprecated (e.g. llama-3.3-70b-versatile) or invalid,
- *    checks process.env.GROQ_MODEL.
- * 3. Falls back to DEFAULT_MODEL (openai/gpt-oss-120b).
+ * 2. If requested model is deprecated or invalid, checks process.env.GROQ_MODEL.
+ * 3. Falls back to DEFAULT_MODEL (fast model).
  */
 export function resolveModel(requestedModel?: string): string {
   if (requestedModel && GROQ_MODELS[requestedModel]) {
@@ -46,7 +46,11 @@ export function resolveModel(requestedModel?: string): string {
   }
 
   const serverEnvModel = typeof process !== 'undefined' ? process.env?.GROQ_MODEL?.trim() : undefined;
-  if (serverEnvModel && serverEnvModel !== 'llama-3.3-70b-versatile' && GROQ_MODELS[serverEnvModel]) {
+  if (
+    serverEnvModel &&
+    serverEnvModel !== 'llama-3.3-70b-versatile' &&
+    GROQ_MODELS[serverEnvModel]
+  ) {
     return serverEnvModel;
   }
 
